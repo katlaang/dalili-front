@@ -248,6 +248,8 @@ export interface TriageAssessment {
   painScore?: number | null;
   bloodGlucoseMmol?: number | string | null;
   consciousnessLevel?: string | null;
+  supplementalOxygen?: boolean | null;
+  newConfusion?: boolean | null;
   hasRedFlags?: boolean;
   chestPain?: boolean;
   difficultyBreathing?: boolean;
@@ -891,7 +893,7 @@ export interface SafetyAlert {
   appointmentId?: string | null;
   message: string;
   createdAt: string;
-  type?: "EMERGENCY_SIGN" | "REPEAT_COMPLAINT" | "WORSE_THAN_LAST_VISIT" | null;
+  type?: "EMERGENCY_SIGN" | "REPEAT_COMPLAINT" | "WORSE_THAN_LAST_VISIT" | "EARLY_WARNING_SCORE" | null;
   finding?: string | null;
   reportedText?: string | null;
   status: "OPEN" | "ACKNOWLEDGED";
@@ -915,6 +917,17 @@ export interface TicketSafetyView {
   alerts: SafetyAlert[];
   earlierVisits: EarlierVisit[];
   emergencyCheckActive: boolean;
+  /** Missing before triage starts, and on servers without NEWS2. */
+  news2?: News2 | null;
+}
+
+export interface News2 {
+  /** Null when the score must not be used, for example in pregnancy. */
+  score?: number | null;
+  band?: "LOW" | "SINGLE_RED" | "MEDIUM" | "HIGH" | null;
+  points: string[];
+  missing: string[];
+  notUsed?: string | null;
 }
 
 export interface TriagePolicyStatus {

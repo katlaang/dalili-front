@@ -80,6 +80,9 @@ const defaultVitals: VitalsForm = {
   consciousnessLevel: "ALERT",
 };
 
+const ROOM_AIR = "Room air";
+const EXTRA_OXYGEN = "Extra oxygen";
+
 const defaultRedFlags: RedFlagsForm = {
   chestPain: false,
   difficultyBreathing: false,
@@ -277,6 +280,8 @@ export function TriageScreen({
   const [handoffClinician, setHandoffClinician] = useState("");
   const [handoffEmpId, setHandoffEmpId] = useState("");
   const [handoffNotes, setHandoffNotes] = useState("");
+  const [breathingOn, setBreathingOn] = useState("");
+  const [newConfusion, setNewConfusion] = useState(false);
   const [policyStatus, setPolicyStatus] = useState<TriagePolicyStatus | null>(null);
 
   const ok = useCallback((text: string) => {
@@ -294,6 +299,8 @@ export function TriageScreen({
     setAssessmentId("");
     setChiefComplaint(ticket?.initialComplaint || "");
     setVitals(defaultVitals);
+    setBreathingOn("");
+    setNewConfusion(false);
     setRedFlags(defaultRedFlags);
     setManualRedFlag(false);
     setManualRedFlagReason("");
@@ -352,6 +359,10 @@ export function TriageScreen({
     };
     const female = ((patient?.sex || assessment.patientSex || "").toUpperCase() === "FEMALE");
 
+    setBreathingOn(
+      assessment.supplementalOxygen == null ? "" : assessment.supplementalOxygen ? EXTRA_OXYGEN : ROOM_AIR
+    );
+    setNewConfusion(assessment.newConfusion === true);
     setAssessmentId(assessment.id);
     setChiefComplaint(assessment.chiefComplaint || "");
     setVitals(
@@ -696,6 +707,8 @@ export function TriageScreen({
         painScore: parseNum(metricVitals.painScore),
         bloodGlucoseMmol: parseNum(metricVitals.bloodGlucoseMmol),
         consciousnessLevel: metricVitals.consciousnessLevel,
+        supplementalOxygen: breathingOn ? breathingOn === EXTRA_OXYGEN : undefined,
+        newConfusion,
       });
       hydrateAssessment(assessment, activePatient);
       ok("Vitals recorded");
@@ -1244,6 +1257,13 @@ export function TriageScreen({
               options={consciousnessOptions}
               value={vitals.consciousnessLevel}
               onChange={(value) => setVitals((previous) => ({ ...previous, consciousnessLevel: value }))}
+            />
+            <ToggleField label="New confusion" value={newConfusion} onChange={setNewConfusion} />
+            <ChoiceChips
+              label="Breathing"
+              options={[ROOM_AIR, EXTRA_OXYGEN]}
+              value={breathingOn}
+              onChange={setBreathingOn}
             />
             <View style={styles.metricsRow}>
               <View style={[styles.metricTile, { backgroundColor: T.surfaceAlt as string, borderColor: T.border }]}>

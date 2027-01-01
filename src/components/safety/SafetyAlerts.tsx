@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { safetyAlertApi } from "../../api/services";
-import type { SafetyAlert, TicketSafetyView } from "../../api/types";
+import type { News2, SafetyAlert, TicketSafetyView } from "../../api/types";
 import { useSession } from "../../state/session";
 import { toErrorMessage } from "../../utils/format";
 import { ActionButton, Card, InlineActions, InputField, MessageBanner, useTheme } from "../ui";
@@ -42,6 +42,35 @@ function AlertBox({ alert, children }: { alert: SafetyAlert; children?: React.Re
         </Text>
       ) : null}
       {children}
+    </View>
+  );
+}
+
+const NEWS2_BANDS = {
+  LOW: "low score. This does not rule out an emergency",
+  SINGLE_RED: "one measurement is in the red range. Urgent review needed",
+  MEDIUM: "medium. Urgent review needed",
+  HIGH: "high. Emergency review needed",
+} as const;
+
+function EarlyWarningScore({ news2 }: { news2: News2 }) {
+  const { theme: T } = useTheme();
+  const needsReview = !!news2.band && news2.band !== "LOW";
+  return (
+    <View style={{ gap: 4 }}>
+      <Text style={[styles.name, { color: needsReview ? T.danger : T.text }]}>
+        {news2.score == null || !news2.band
+          ? "NEWS2 not used"
+          : `NEWS2 ${news2.missing.length ? "at least " : ""}${news2.score}: ${NEWS2_BANDS[news2.band]}`}
+      </Text>
+      {news2.notUsed ? <Text style={{ color: T.textMid }}>{news2.notUsed}</Text> : null}
+      {news2.points.length ? <Text style={{ color: T.text }}>{news2.points.join(", ")}</Text> : null}
+      {news2.missing.length ? (
+        <Text style={{ color: T.warning }}>Not recorded: {news2.missing.join(", ")}</Text>
+      ) : null}
+      <Text style={[styles.small, { color: T.textMid }]}>
+        NEWS2: Royal College of Physicians, 2017. Oxygen Scale 1 only.
+      </Text>
     </View>
   );
 }
@@ -169,6 +198,7 @@ export function TicketSafetyPanel({ queueTicketId, refreshKey }: { queueTicketId
           tone="error"
         />
       ) : null}
+      {view.news2 ? <EarlyWarningScore news2={view.news2} /> : null}
       {view.alerts.length === 0 ? (
         <Text style={{ color: T.textMid }}>No alert found. This does not mean the patient is well.</Text>
       ) : null}
