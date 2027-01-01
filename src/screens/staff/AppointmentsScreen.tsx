@@ -693,6 +693,7 @@ export function AppointmentsScreen({ onQueueTicketLinked }: AppointmentsScreenPr
   const [bookDateTime, setBookDateTime] = useState("");
   const [bookDurationMinutes, setBookDurationMinutes] = useState(String(DEFAULT_DURATION_MINUTES));
   const [bookReason, setBookReason] = useState("");
+  const [bookFollowUp, setBookFollowUp] = useState(false);
   const [preferredClinicianName, setPreferredClinicianName] = useState("");
 
   useEffect(() => {
@@ -893,16 +894,24 @@ export function AppointmentsScreen({ onQueueTicketLinked }: AppointmentsScreenPr
         durationMinutes,
         clinicianName,
         reason: bookReason.trim() || undefined,
+        visitType: bookFollowUp ? "FOLLOW_UP" : "NEW_PROBLEM",
       });
 
       setPreferredClinicianName(clinicianName || "");
       setSelectedAppointmentId(created.id);
       setSection("upcoming");
       setBookReason("");
-      showSuccess(
-        `Appointment booked for ${bookedPatient.fullName}${created.appointmentNumber ? ` | ${created.appointmentNumber}` : ""}.`
-      );
+      setBookFollowUp(false);
+      const booked = `Appointment booked for ${bookedPatient.fullName}${created.appointmentNumber ? ` | ${created.appointmentNumber}` : ""}.`;
+      if (!created.needsNurseNow) {
+        showSuccess(booked);
+        await refreshAppointments();
+        return;
+      }
+      const warning = new Error(`${booked} The reason may be an emergency. Tell a nurse now. Do not wait for the appointment.`);
+      showError(warning);
       await refreshAppointments();
+      showError(warning); // Refreshing the list replaces the message, so show it again
     } catch (error) {
       showError(error);
     }
@@ -987,6 +996,7 @@ export function AppointmentsScreen({ onQueueTicketLinked }: AppointmentsScreenPr
         durationMinutes: DEFAULT_DURATION_MINUTES,
         clinicianName: nextClinician,
         reason: selectedAppointment.reason || undefined,
+        visitType: selectedAppointment.visitType || undefined,
       });
 
       try {
@@ -1140,6 +1150,11 @@ export function AppointmentsScreen({ onQueueTicketLinked }: AppointmentsScreenPr
               onChangeText={setBookReason}
               placeholder="Brief reason for the visit"
               multiline
+            />
+            <ToggleField
+              label="Planned follow-up for a problem already being treated"
+              value={bookFollowUp}
+              onChange={setBookFollowUp}
             />
 
             <View style={[styles.callout, { backgroundColor: T.surfaceAlt as string, borderColor: T.border }]}>

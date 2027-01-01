@@ -8,6 +8,7 @@ import type {
   QueueTicket,
   TriageAssessment,
   TriageOutcomeResult,
+  TriagePolicyStatus,
   VulnerabilityIndicator,
 } from "../../api/types";
 import {
@@ -27,9 +28,11 @@ import {
   ToggleField,
   useTheme,
 } from "../../components/ui";
+import { TicketSafetyPanel } from "../../components/safety/SafetyAlerts";
 import { triagePalette } from "../../constants/theme";
 import { useSession } from "../../state/session";
 import { toErrorMessage } from "../../utils/format";
+import { getShownTriageLevel } from "../../utils/triage";
 import { getVulnerabilityBadgeColors, getVulnerabilityMarkers } from "../../utils/vulnerability";
 
 interface VitalsForm {
@@ -274,6 +277,7 @@ export function TriageScreen({
   const [handoffClinician, setHandoffClinician] = useState("");
   const [handoffEmpId, setHandoffEmpId] = useState("");
   const [handoffNotes, setHandoffNotes] = useState("");
+  const [policyStatus, setPolicyStatus] = useState<TriagePolicyStatus | null>(null);
 
   const ok = useCallback((text: string) => {
     setMessage(text);
@@ -394,7 +398,12 @@ export function TriageScreen({
     setFetalHealthNotes(assessment.fetalHealthNotes || "");
     setVulnerabilityIndicators((assessment.vulnerabilityIndicators || []) as VulnerabilityIndicator[]);
     setVulnerabilityNotes(assessment.vulnerabilityNotes || "");
-    setOverrideLevel(assessment.finalTriageLevel || assessment.systemTriageLevel || "ORANGE");
+    // With no automated suggestion, nothing is preselected, so the nurse has to choose.
+    setOverrideLevel(
+      assessment.finalTriageLevel
+      || assessment.systemTriageLevel
+      || (assessment.manualTriageRequired ? "" : "ORANGE")
+    );
     setOverrideReason(assessment.overrideReason || "");
     setCurrentAssessment(assessment);
   }, [measurementSystem]);
@@ -509,6 +518,12 @@ export function TriageScreen({
     void refreshWorkspace(true);
   }, [refreshWorkspace]);
 
+  // Checked again for each patient, because a policy can expire during a shift.
+  useEffect(() => {
+    if (!apiContext) return;
+    triageApi.getPolicyStatus(apiContext).then(setPolicyStatus).catch(() => setPolicyStatus(null));
+  }, [apiContext, queueTicketId]);
+
   useEffect(() => {
     if (initialAssessmentId) {
       void loadAssessmentWorkspace(initialAssessmentId, true);
@@ -568,7 +583,11 @@ export function TriageScreen({
     manualRedFlag: currentAssessment?.manualRedFlag ?? manualRedFlag,
     vulnerabilityIndicators: currentAssessment?.vulnerabilityIndicators || vulnerabilityIndicators,
   });
-  const triageKey = ((activeTicket?.triageLevel || currentAssessment?.finalTriageLevel || "").toUpperCase()) as TriageKey;
+  const decidedLevel = currentAssessment?.triageOverridden || activeTicket?.triaged
+    ? currentAssessment?.finalTriageLevel
+    : null;
+  const triageKey = (decidedLevel || getShownTriageLevel(activeTicket)).toUpperCase() as TriageKey;
+  const manualTriageRequired = currentAssessment?.manualTriageRequired === true;
   const triageColor = triagePalette[triageKey];
   const canOpenAssessment = Boolean(activeTicket);
   const canOpenDisposition = Boolean(activeTicket && assessmentId.trim());
@@ -758,6 +777,12 @@ export function TriageScreen({
     }
   };
 
+  /** Shows the level that was just saved instead of the one the ticket had when it was opened. */
+  const reloadActiveTicket = async () => {
+    if (!activeTicket) return;
+    await queueApi.getTicket(apiContext!, activeTicket.id).then(setActiveTicket).catch(() => undefined);
+  };
+
   const acceptSystem = async () => {
     if (!assessmentId.trim()) {
       err(new Error("Begin an assessment first"));
@@ -767,6 +792,7 @@ export function TriageScreen({
     try {
       const assessment = await triageApi.acceptSystemTriage(apiContext!, assessmentId.trim());
       hydrateAssessment(assessment, activePatient);
+      await reloadActiveTicket();
       ok("System triage accepted");
     } catch (error) {
       err(error);
@@ -779,13 +805,23 @@ export function TriageScreen({
       return;
     }
 
+    if (!overrideLevel) {
+      err(new Error("Choose a triage level first"));
+      return;
+    }
+    if (!overrideReason.trim()) {
+      err(new Error("Write the reason for this triage level"));
+      return;
+    }
+
     try {
       const assessment = await triageApi.overrideTriage(apiContext!, assessmentId.trim(), {
         newTriageLevel: overrideLevel,
-        reason: overrideReason,
+        reason: overrideReason.trim(),
       });
       hydrateAssessment(assessment, activePatient);
-      ok("Triage overridden");
+      await reloadActiveTicket();
+      ok(manualTriageRequired ? "Triage level set" : "Triage overridden");
     } catch (error) {
       err(error);
     }
@@ -1008,7 +1044,9 @@ export function TriageScreen({
                     {triageColor.label}
                   </Text>
                 </View>
-              ) : null}
+              ) : (
+                <Text style={{ fontSize: 12, fontWeight: "800", color: T.textMid }}>NOT TRIAGED</Text>
+              )}
             </View>
           ) : null}
         </View>
@@ -1061,8 +1099,19 @@ export function TriageScreen({
           <MessageBanner message="Choose a patient from Queue to open the assessment form." tone="info" />
         ) : null}
 
+        {policyStatus && !policyStatus.automatedTriageActive ? (
+          <MessageBanner message={policyStatus.message} tone="error" />
+        ) : null}
+        {policyStatus?.automatedTriageActive && (policyStatus.daysUntilExpiry ?? 999) <= 60 ? (
+          <MessageBanner message={policyStatus.message} tone="info" />
+        ) : null}
+
         <MessageBanner message={message} tone={tone} />
       </Card>
+
+      {section !== "queue" && activeTicket ? (
+        <TicketSafetyPanel queueTicketId={activeTicket.id} refreshKey={currentAssessment} />
+      ) : null}
 
       {section === "queue" ? (
         <Card title="Patient Queue">
@@ -1370,13 +1419,24 @@ export function TriageScreen({
 
       {section === "disposition" ? (
         <Card title="Disposition">
+          {manualTriageRequired ? (
+            <MessageBanner
+              message="There is no automated suggestion for this patient. Choose the level and give a reason."
+              tone="error"
+            />
+          ) : (
+            <InlineActions>
+              <ActionButton label="Accept System Triage" onPress={acceptSystem} variant="secondary" />
+            </InlineActions>
+          )}
+          <ChoiceChips label={manualTriageRequired ? "Triage Level" : "Override Level"} options={triageLevelOptions} value={overrideLevel} onChange={setOverrideLevel} />
+          <InputField label={manualTriageRequired ? "Reason" : "Override Reason"} value={overrideReason} onChangeText={setOverrideReason} multiline />
           <InlineActions>
-            <ActionButton label="Accept System Triage" onPress={acceptSystem} variant="secondary" />
-          </InlineActions>
-          <ChoiceChips label="Override Level" options={triageLevelOptions} value={overrideLevel} onChange={setOverrideLevel} />
-          <InputField label="Override Reason" value={overrideReason} onChangeText={setOverrideReason} multiline />
-          <InlineActions>
-            <ActionButton label="Override Triage" onPress={overrideTriage} variant="danger" />
+            <ActionButton
+              label={manualTriageRequired ? "Set Triage Level" : "Override Triage"}
+              onPress={overrideTriage}
+              variant="danger"
+            />
             <ActionButton label="Clinical Summary" onPress={loadSummary} variant="ghost" />
           </InlineActions>
           {summary ? (

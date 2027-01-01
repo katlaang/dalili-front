@@ -17,6 +17,7 @@ import {
 import { triagePalette } from "../../constants/theme";
 import { useSession } from "../../state/session";
 import { toErrorMessage } from "../../utils/format";
+import { getShownTriageLevel } from "../../utils/triage";
 import {
   getPrimaryVulnerabilityColor,
   getVulnerabilityBadgeColors,
@@ -172,10 +173,10 @@ function PatientProfileModal({ ticket, onClose, onTriage, onEncounter, onMessage
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 14, padding: 16 }}>
             {/* Triage level */}
-            {ticket.triageLevel ? (
+            {getShownTriageLevel(ticket) ? (
               <View style={qss.modalSection}>
                 <Text style={[qss.modalSectionTitle, { color: T.textMid }]}>TRIAGE LEVEL</Text>
-                <TriageBadge level={ticket.triageLevel} scheme={scheme} />
+                <TriageBadge level={getShownTriageLevel(ticket)} scheme={scheme} />
               </View>
             ) : null}
 
@@ -306,7 +307,7 @@ function QueueRow({
   scheme: "dark" | "light";
 }) {
   const isAppt = !!ticket.appointmentId;
-  const key = (ticket.triageLevel?.toUpperCase() || "") as TriageKey;
+  const key = getShownTriageLevel(ticket) as TriageKey;
   const pal = triagePalette[key];
   const borderColor = pal?.border || T.border;
   const vulnerabilityMarkers = getVulnerabilityMarkers({
@@ -347,9 +348,11 @@ function QueueRow({
             MRN {ticket.patientNumber}
           </Text>
         ) : null}
-        {ticket.triageLevel ? (
-          <TriageBadge level={ticket.triageLevel} scheme={scheme} />
-        ) : null}
+        {getShownTriageLevel(ticket) ? (
+          <TriageBadge level={getShownTriageLevel(ticket)} scheme={scheme} />
+        ) : (
+          <Text style={{ fontSize: 9, fontWeight: "700", color: T.textMid, marginTop: 2 }}>NOT TRIAGED</Text>
+        )}
       </View>
 
       {/* Centre: name / appointment label */}

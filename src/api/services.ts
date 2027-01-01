@@ -48,6 +48,10 @@ import type {
   AuthorizationView,
   DelegatedInstructionView,
   StaffRecipientView,
+  SafetyAlert,
+  TicketSafetyView,
+  TriagePolicyStatus,
+  VisitType
 } from "./types";
 
 type UploadAudioPart = Blob | { uri: string; name: string; type: string };
@@ -471,6 +475,7 @@ export const appointmentApi = {
       departmentCode?: string;
       departmentName?: string;
       reason?: string;
+      visitType?: VisitType;
     }
   ) =>
     authedRequest<AppointmentView>(ctx, "/api/appointments/schedule", {
@@ -667,7 +672,23 @@ export const queueApi = {
     })
 };
 
+export const safetyAlertApi = {
+  getOpen: (ctx: ApiContext) => authedRequest<SafetyAlert[]>(ctx, "/api/safety-alerts/open"),
+
+  getForTicket: (ctx: ApiContext, queueTicketId: string) =>
+    authedRequest<TicketSafetyView>(ctx, `/api/safety-alerts/ticket/${queueTicketId}`),
+
+  acknowledge: (ctx: ApiContext, alertId: string, note: string) =>
+    authedRequest<SafetyAlert>(ctx, `/api/safety-alerts/${alertId}/acknowledge`, {
+      method: "POST",
+      body: { note }
+    })
+};
+
 export const triageApi = {
+  getPolicyStatus: (ctx: ApiContext) =>
+    authedRequest<TriagePolicyStatus>(ctx, "/api/triage/policy-status"),
+
   beginAssessment: (ctx: ApiContext, queueTicketId: string, chiefComplaint: string) =>
     authedRequest<TriageAssessment>(ctx, "/api/triage/begin", {
       method: "POST",

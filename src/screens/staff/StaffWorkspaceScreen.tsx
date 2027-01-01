@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { ActionButton, Card, InlineActions, useTheme } from "../../components/ui";
+import { OpenSafetyAlerts } from "../../components/safety/SafetyAlerts";
 import { useSession } from "../../state/session";
 import { AdminScreen } from "./AdminScreen";
 import { AppointmentsScreen } from "./AppointmentsScreen";
@@ -275,6 +276,7 @@ export function StaffWorkspaceScreen({
   ]);
 
   const workflowTabs: StaffTab[] = ["patients", "appointments", "queue", "triage", "encounters"];
+  const showSafetyAlerts = ["RECEPTIONIST", "NURSE", "PHYSICIAN", "ADMIN"].includes((role || "").toUpperCase());
   const showWorkflow = availableTabs.some((entry) => workflowTabs.includes(entry));
 
   return (
@@ -321,6 +323,20 @@ export function StaffWorkspaceScreen({
                 ))}
             </InlineActions>
           </Card>
+        ) : null}
+
+        {showSafetyAlerts ? (
+          <OpenSafetyAlerts
+            onOpenTicket={
+              availableTabs.includes("triage")
+                ? (ticketId) => {
+                    setActiveTriageAssessmentId("");
+                    setActiveQueueTicketId(ticketId);
+                    setTab("triage");
+                  }
+                : undefined
+            }
+          />
         ) : null}
 
         {content}

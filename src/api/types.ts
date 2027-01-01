@@ -275,8 +275,10 @@ export interface TriageAssessment {
   currentMedications?: string | null;
   pastMedicalHistory?: string | null;
   nursingNotes?: string | null;
-  systemTriageLevel?: string;
-  finalTriageLevel?: string;
+  /** Both levels are null while automated triage is off and a nurse still has to choose. */
+  systemTriageLevel?: string | null;
+  finalTriageLevel?: string | null;
+  manualTriageRequired?: boolean;
   triageOverridden?: boolean;
   overrideReason?: string;
   assessedAt?: string;
@@ -874,6 +876,53 @@ export interface AppointmentView {
   checkedInAt?: string;
   queueTicketId?: string;
   deactivationReason?: string;
+  visitType?: VisitType | null;
+  needsNurseNow?: boolean;
+}
+
+export type VisitType = "NEW_PROBLEM" | "FOLLOW_UP";
+
+/** Clinical fields are missing for front desk staff. */
+export interface SafetyAlert {
+  id: string;
+  patientId: string;
+  patientName?: string | null;
+  queueTicketId?: string | null;
+  appointmentId?: string | null;
+  message: string;
+  createdAt: string;
+  type?: "EMERGENCY_SIGN" | "REPEAT_COMPLAINT" | "WORSE_THAN_LAST_VISIT" | null;
+  finding?: string | null;
+  reportedText?: string | null;
+  status: "OPEN" | "ACKNOWLEDGED";
+  acknowledgedBy?: string | null;
+  acknowledgementNote?: string | null;
+}
+
+export interface EarlierVisit {
+  at: string;
+  complaint?: string | null;
+  level?: string | null;
+  temperatureCelsius?: number | null;
+  heartRateBpm?: number | null;
+  bloodPressureSystolic?: number | null;
+  bloodPressureDiastolic?: number | null;
+  respiratoryRate?: number | null;
+  oxygenSaturation?: number | null;
+}
+
+export interface TicketSafetyView {
+  alerts: SafetyAlert[];
+  earlierVisits: EarlierVisit[];
+  emergencyCheckActive: boolean;
+}
+
+export interface TriagePolicyStatus {
+  policyVersion: string;
+  expiresDate?: string | null;
+  daysUntilExpiry?: number | null;
+  automatedTriageActive: boolean;
+  message: string;
 }
 
 export interface AppointmentCheckInResponse {
